@@ -1,5 +1,11 @@
 extends Node3D
 
+signal charge_changed(amount: float)
+signal notice(text: String)
+signal coin_changed(collected: int, total: int)
+signal completed(collected: int, total: int)
+
+const COURSE := preload("res://scripts/course.gd")
 const WORLD_SCENE: PackedScene = preload("res://scenes/world.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const PLATFORM_SCRIPT: Script = preload("res://scripts/platform.gd")
@@ -8,10 +14,9 @@ const HAZARD_SCRIPT: Script = preload("res://scripts/hazard.gd")
 var world: Node3D
 var player: ButtBouncePlayer
 var camera: Camera3D
-var charge_bar: ProgressBar
-var message_label: Label
-var distance_label: Label
-var coin_label: Label
+var course_index := 0
+var character_index := 0
+var _last_checkpoint := -1
 var coins_collected := 0
 var total_coins := 0
 var _coin_nodes: Array[Area3D] = []
@@ -30,27 +35,56 @@ var _max_camera_distance := 16.0
 
 
 func _ready() -> void:
-	world = WORLD_SCENE.instantiate()
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	world = WORLD_SCENE.instantiate() if course_index == 0 else Node3D.new()
 	add_child(world)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_upgrade_rooftop_environment()
-	_add_rooftop_details()
-	_add_extra_rooftop_challenges()
+	if course_index == 0:
+		_add_rooftop_details()
+		_add_extra_rooftop_challenges()
+		_mark_rooftop_route()
+	else:
+		COURSE.build(world, course_index)
+	COURSE.light_world(world, course_index)
 
 	player = PLAYER_SCENE.instantiate() as ButtBouncePlayer
+	player.character_index = character_index
 	add_child(player)
 	var start_marker: Marker3D = world.get_node("Markers/PlayerStart")
-	player.global_position = start_marker.global_position + Vector3(0.0, 0.95, 0.0)
-	_camera_yaw = player.visual.rotation.y
-	player.set_camera_yaw(_camera_yaw)
+	player.set_spawn(start_marker.global_position + Vector3.UP * 0.55)
 	player.player_fell.connect(_on_player_fell)
-	player.charge_updated.connect(_on_charge_updated)
+	player.charge_updated.connect(func(amount: float) -> void: charge_changed.emit(amount))
 	player.bounce_launched.connect(_on_bounce_launched)
+	player.bounce_landed.connect(_on_bounce_landed)
 	_setup_coin_collection()
 	_create_camera()
-	_create_hud()
+
 	var goal: Area3D = world.get_node("Markers/GoalZone")
 	goal.body_entered.connect(_on_goal_entered)
+	var points: Array = COURSE.WAYPOINTS[course_index]
+	var finish: Vector3 = Vector3(17, 31, -112) if course_index == 0 else points.back()
+	COURSE.gate(world, finish, "FINISH", Color(COURSE.ACCENTS[course_index]))
+	if course_index == 0:
+		_add_checkpoint(Vector3(-13, 7.5, -52), 0)
+		_add_checkpoint(Vector3(-4, 26.5, -90), 1)
+	else:
+		_add_checkpoint(points[3], 0)
+		_add_checkpoint(points[5], 1)
+
+
+func _add_checkpoint(point: Vector3, index: int) -> void:
+	var gate: Node3D = COURSE.gate(world, point, "CHECKPOINT", Color("#67efce"))
+	var zone: Area3D = COURSE.area(Vector3(5.4, 2.0, 5.0))
+	zone.position.y = 1.0
+	gate.add_child(zone)
+	zone.body_entered.connect(_on_checkpoint_entered.bind(point, index))
+
+
+func _on_checkpoint_entered(body: Node3D, point: Vector3, index: int) -> void:
+	if body != player or index <= _last_checkpoint or won:
+		return
+	_last_checkpoint = index
+	player.set_checkpoint(point)
+	notice.emit("CHECKPOINT SAVED")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -66,15 +100,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_camera_distance = maxf(_min_camera_distance, _camera_distance - 0.8)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_camera_distance = minf(_max_camera_distance, _camera_distance + 0.8)
-		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
-			Input.mouse_mode = (
-				Input.MOUSE_MODE_VISIBLE
-				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-				else Input.MOUSE_MODE_CAPTURED
-			)
 
 
 func _process(delta: float) -> void:
@@ -114,8 +139,6 @@ func _process(delta: float) -> void:
 		1.0 - exp(-10.0 * delta)
 	)
 	camera.look_at(target, Vector3.UP)
-	var travelled := int(maxf(0.0, -player.global_position.z))
-	distance_label.text = "ROOFTOP RUN   •   %dm" % travelled
 
 
 func _setup_coin_collection() -> void:
@@ -125,7 +148,7 @@ func _setup_coin_collection() -> void:
 
 	for coin_node in get_tree().get_nodes_in_group("coins"):
 		var coin := coin_node as Area3D
-		if coin == null:
+		if coin == null or not world.is_ancestor_of(coin):
 			continue
 
 		# Only the player's collision layer should trigger the pickup.
@@ -198,8 +221,7 @@ func _collect_coin(coin: Area3D) -> void:
 
 
 func _update_coin_counter() -> void:
-	if coin_label != null:
-		coin_label.text = "COINS  •  %d / %d" % [coins_collected, total_coins]
+	coin_changed.emit(coins_collected, total_coins)
 
 
 func _show_coin_pickup(world_position: Vector3) -> void:
@@ -225,23 +247,20 @@ func _show_coin_pickup(world_position: Vector3) -> void:
 	tween.finished.connect(popup.queue_free)
 
 
-func _upgrade_rooftop_environment() -> void:
-	var world_environment := world.get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if world_environment != null and world_environment.environment != null:
-		var environment := world_environment.environment
-		# The authored scene had ambient light disabled. Sky-based ambient light
-		# makes the shaded sides of buildings and rooftop props readable.
-		environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		environment.ambient_light_energy = 0.72
-		environment.fog_density = 0.0022
-		environment.glow_intensity = 0.38
-
-	var sun := world.get_node_or_null("Sun") as DirectionalLight3D
-	if sun != null:
-		sun.light_energy = 1.45
-		sun.light_color = Color(1.0, 0.84, 0.72)
-		sun.shadow_enabled = true
-		sun.directional_shadow_max_distance = 120.0
+func _mark_rooftop_route() -> void:
+	var paint: Material = COURSE.material(Color("#ffca72"), 0.35)
+	var takeoffs := [
+		[Vector3(0, 0.019, -4.6), Vector3.FORWARD],
+		[Vector3(1.5, 1.52, -16.0), Vector3(0.46, 0, -0.89)],
+		[Vector3(4.6, 3.02, -39.15), Vector3(-0.50, 0, -0.86)],
+		[Vector3(-6.0, 6.02, -53.2), Vector3.LEFT],
+		[Vector3(-15.6, 7.52, -53.2), Vector3.LEFT],
+		[Vector3(-23.5, 9.02, -53.7), Vector3.FORWARD],
+		[Vector3(-21.6, 12.52, -74.0), Vector3(0.39, 0, -0.92)],
+		[Vector3(-12.7, 25.02, -82.0), Vector3(0.8, 0, -0.6)],
+	]
+	for marker in takeoffs:
+		COURSE.direction_marker(world, marker[0], marker[1], paint)
 
 
 func _add_rooftop_details() -> void:
@@ -284,12 +303,12 @@ func _add_extra_rooftop_challenges() -> void:
 	_add_platform("MovingTransfer_02", Vector3(-9.2, 6.85, -52.0), Vector3(3.0, 0.55, 3.0), 1, 1.8, 0.72, Color(0.38, 0.48, 0.56))
 	# This high transfer platform makes the climb to the upper city roofs a
 	# readable two-stage jump instead of an abrupt, nearly impossible gap.
-	_add_platform("MovingTransfer_03", Vector3(-19.5, 18.6, -79.0), Vector3(3.2, 0.6, 3.2), 1, 1.55, 0.68, Color(0.39, 0.49, 0.56))
+	_add_platform("SummitStep", Vector3(-19.5, 18.6, -79.0), Vector3(4.2, 0.6, 4.0), 0, 0.0, 0.0, Color("#ffbd63"))
 
 	# New swinging wrecking balls occupy the early and middle sections too.
-	_add_swing_hazard("RooftopMace_03", Vector3(6.0, 6.5, -37.0), 2.7, 1.45)
-	_add_swing_hazard("RooftopMace_04", Vector3(-4.0, 9.6, -52.0), 2.8, 1.2)
-	_add_swing_hazard("RooftopMace_05", Vector3(-24.0, 16.3, -70.0), 3.0, 1.35)
+	_add_swing_hazard("RooftopMace_03", Vector3(8.2, 6.5, -38.3), 2.7, 1.45)
+	_add_swing_hazard("RooftopMace_04", Vector3(-6.4, 9.6, -49.2), 2.8, 1.2)
+	_add_swing_hazard("RooftopMace_05", Vector3(-26.8, 16.3, -69.6), 3.0, 1.35)
 	_add_swing_hazard("RooftopMace_06", Vector3(-14.0, 28.8, -84.0), 3.0, 1.6)
 
 
@@ -475,79 +494,41 @@ func _create_camera() -> void:
 	camera.look_at(target, Vector3.UP)
 
 
-func _create_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(24, 22)
-	panel.custom_minimum_size = Vector2(350, 112)
-	layer.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
-	var heading := Label.new()
-	heading.text = "BUTT BOUNCE  /  ROOFTOP RUSH"
-	heading.add_theme_font_size_override("font_size", 18)
-	column.add_child(heading)
-	distance_label = Label.new()
-	distance_label.text = "ROOFTOP RUN"
-	column.add_child(distance_label)
-	charge_bar = ProgressBar.new()
-	charge_bar.min_value = 0.0
-	charge_bar.max_value = 1.0
-	charge_bar.value = 0.0
-	charge_bar.custom_minimum_size = Vector2(310, 18)
-	charge_bar.show_percentage = false
-	column.add_child(charge_bar)
-	message_label = Label.new()
-	message_label.text = "WASD / ARROWS: MOVE  •  HOLD SPACE / LEFT CLICK: CHARGE"
-	column.add_child(message_label)
-	var camera_help := Label.new()
-	camera_help.text = "MOUSE: LOOK  •  WHEEL: ZOOM  •  ESC: RELEASE MOUSE"
-	camera_help.add_theme_font_size_override("font_size", 12)
-	column.add_child(camera_help)
-
-	# Compact coin counter in the top-right corner, separate from the controls.
-	var coin_panel := PanelContainer.new()
-	coin_panel.name = "CoinCounterPanel"
-	coin_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	coin_panel.offset_left = -218.0
-	coin_panel.offset_top = 22.0
-	coin_panel.offset_right = -24.0
-	coin_panel.offset_bottom = 78.0
-	layer.add_child(coin_panel)
-
-	coin_label = Label.new()
-	coin_label.name = "CoinCounter"
-	coin_label.text = "COINS  •  %d / %d" % [coins_collected, total_coins]
-	coin_label.add_theme_font_size_override("font_size", 20)
-	coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	coin_panel.add_child(coin_label)
-
-
-func _on_charge_updated(amount: float) -> void:
-	if charge_bar:
-		charge_bar.value = amount
-	if message_label:
-		if amount >= 0.98:
-			message_label.text = "FULL CHARGE!  RELEASE SPACE TO LAUNCH!"
-		elif amount > 0.02:
-			message_label.text = "CHARGING... RELEASE SPACE / LEFT CLICK TO BOUNCE!"
-		else:
-			message_label.text = "WASD / ARROWS: MOVE  •  HOLD SPACE / LEFT CLICK: CHARGE"
-
-
 func _on_bounce_launched() -> void:
-	if message_label:
-		message_label.text = "BUTT BOUNCE!  STEER WITH WASD"
+	_emit_bounce_ring(player.global_position + Vector3.UP * 0.10, 1.9)
+
+
+func _on_bounce_landed() -> void:
+	_emit_bounce_ring(player.global_position + Vector3.UP * 0.035, 1.3)
+
+
+func _emit_bounce_ring(point: Vector3, radius: float) -> void:
+	var ripple := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.7
+	ring.outer_radius = 0.86
+	ring.rings = 12
+	ring.ring_segments = 32
+	ripple.mesh = ring
+	var tint := Color(COURSE.ACCENTS[course_index])
+	var paint: StandardMaterial3D = COURSE.material(tint, 0.6)
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ripple.material_override = paint
+	ripple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(ripple)
+	ripple.global_position = point
+	ripple.scale = Vector3(0.45, 0.32, 0.45)
+	var tween := ripple.create_tween().set_parallel()
+	tween.tween_property(ripple, "scale", Vector3(radius, 0.15, radius), 0.36)
+	tween.tween_property(paint, "albedo_color:a", 0.0, 0.36)
+	tween.chain().tween_callback(ripple.queue_free)
 
 
 func _on_player_fell() -> void:
-	if message_label:
-		message_label.text = "OOF! BACK TO CHECKPOINT"
+	notice.emit("BACK TO CHECKPOINT" if _last_checkpoint >= 0 else "BACK TO START")
 
 
 func _on_goal_entered(body: Node3D) -> void:
 	if body == player and not won:
 		won = true
-		message_label.text = "ROOFTOP RUSH COMPLETE!  NICE BOUNCING!"
+		completed.emit.call_deferred(coins_collected, total_coins)

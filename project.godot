@@ -1,10 +1,10 @@
-; BUTT BOUNCE - Rooftop Rush (fixed build)
+; BUTT BOUNCE - Rooftop Rush
 config_version=5
 
 [application]
 config/name="BUTT BOUNCE - Rooftop Rush"
-run/main_scene="res://scenes/rooftop_rush.tscn"
-config/description="Rooftop Rush with the supplied character and detailed world scene."
+run/main_scene="res://scenes/game.tscn"
+config/description="A three-course 3D rooftop platformer."
 
 [display]
 window/size/viewport_width=1280
@@ -12,8 +12,10 @@ window/size/viewport_height=720
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
 
 [rendering]
+anti_aliasing/quality/msaa_3d=1
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.08, 0.1, 0.18, 1)
