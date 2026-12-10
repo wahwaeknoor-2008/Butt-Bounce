@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://tboslv76wltd"]
 
-[ext_resource type="Script" uid="uid://dt73l3onm6ovp" path="res://scripts/platform.gd" id="1"]
-[ext_resource type="Script" uid="uid://be1uxr6256jgr" path="res://scripts/hazard.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/platform.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/hazard.gd" id="2"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.2, 0.22, 0.52, 1)
@@ -2581,23 +2581,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 0)
 material_override = SubResource("StandardMaterial3D_22")
 mesh = SubResource("SphereMesh_1")
 
-[node name="Label" type="Label3D" parent="Decor" unique_id=1718293701]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, -4.5)
-pixel_size = 0.01
-billboard = 1
-modulate = Color(1, 0.45, 0.75, 1)
-text = "LEVEL 1 : ROOFTOP RUN"
-font_size = 110
-outline_size = 16
-
-[node name="Label2" type="Label3D" parent="Decor" unique_id=1218165633]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, -6)
-pixel_size = 0.01
-billboard = 1
-text = "Hold SPACE to charge - release to bounce"
-font_size = 52
-outline_size = 16
-
 [node name="NeonSign" type="Node3D" parent="Decor" unique_id=935137586]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1.5, -16.5)
 
@@ -2780,15 +2763,6 @@ mesh = SubResource("CylinderMesh_11")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.324, 2.8, -0.999)
 material_override = SubResource("StandardMaterial3D_15")
 mesh = SubResource("CylinderMesh_11")
-
-[node name="Label4" type="Label3D" parent="Decor" unique_id=831428973]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 37, -112)
-pixel_size = 0.01
-billboard = 1
-modulate = Color(1, 0.9, 0.3, 1)
-text = "GOAL!"
-font_size = 140
-outline_size = 16
 
 [node name="GoalLight" type="OmniLight3D" parent="Decor" unique_id=233330012]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 36, -112)

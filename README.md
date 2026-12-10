@@ -2,7 +2,7 @@
 
 ## About the Game
 
-A goofy 3D platformer where you charge your bounce, launch across rooftops, dodge hazards, and collect coins. How far can you make it without falling?
+A 3D platformer where you charge your bounce, launch across rooftops, dodge hazards, and collect coins. Choose from seven bouncers and finish **Rooftop Rush**, **Neon Junction**, and **Skyline Summit** to reach the victory screen.
 
 ## How to Play & Controls
 
@@ -12,9 +12,14 @@ A goofy 3D platformer where you charge your bounce, launch across rooftops, dodg
 - **Release SPACE** – Launch!
 - **Left Mouse Button** – Charge and release your bounce
 - **Mouse Scroll** – Zoom in and out
-- **ESC** – Release or capture the mouse
+- **ESC** – Pause or resume
+- **R** – Respawn at the latest checkpoint or the course start
 
-## Play the Game
+## Run Locally
+
+Open `project.godot` in Godot 4.7 and press **F5** to start the campaign menu.
+
+## Play the Original Release
 
 [**Play BUTT BOUNCE – Rooftop Rush on itch.io**](https://spidervraj.itch.io/butt-bounce-rooftop-rush)
 

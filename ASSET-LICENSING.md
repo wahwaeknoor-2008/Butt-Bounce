@@ -16,3 +16,9 @@ have the right to redistribute every included asset. Where an asset came from a
 third-party creator, add its creator, source, and exact license here, or replace
 it with an asset that can be redistributed. Do not describe these assets as MIT
 licensed unless their rights holders have expressly released them under MIT.
+
+## Barlow Condensed
+
+`assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf` is from the
+[Barlow project](https://github.com/jpt/barlow). It is distributed under the
+SIL Open Font License 1.1 included in `assets/fonts/OFL.txt`.
